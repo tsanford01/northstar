@@ -428,5 +428,5 @@ test('a card is read and updated by its numeric id, with limits and the decision
   const described = Object.fromEntries((await client.listTools()).tools.map((tool) => [tool.name, tool.description]));
   for (const name of ['upsert_card', 'move_card', 'set_needs_you']) assert.match(described[name], /get_board with the teamId \(from list_teams\)/, name);
   assert.match(described.upsert_card, /"options": \["Merge", "Wait"\]/);
-  assert.match((await call('move_card', { id: cardId, column: 'Needs Travis' })).text, /Data Ops has no column "Needs Travis"\. Its columns: Backlog, Review\./);
+  assert.match((await call('move_card', { id: cardId, column: 'Needs review' })).text, /Data Ops has no column "Needs review"\. Its columns: Backlog, Review\./);
 });
