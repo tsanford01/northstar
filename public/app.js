@@ -174,6 +174,15 @@ async function load() {
   }
 }
 
+// The number of decisions waiting for an answer, beside the menu entry.
+async function showWaitingDecisions() {
+  const { decisions } = await requestJson('/api/standing-decisions?state=waiting');
+  const count = $('#decisions-waiting');
+  count.textContent = decisions.length;
+  count.title = `${decisions.length} waiting for you`;
+  count.hidden = !decisions.length;
+}
+
 function boardNotice(boards) {
   return boards.map((board) => {
     const cards = `${board.cardCount} ${board.cardCount === 1 ? 'card' : 'cards'}`;
@@ -1170,7 +1179,9 @@ window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer
 
 load().then(() => {
   if (!state.user) return;
-  liveUpdates(['projects', 'teams', 'kanban'], async (kinds) => {
+  showWaitingDecisions().catch(() => {}); // the matrix works without the count
+  liveUpdates(['projects', 'teams', 'kanban', 'standing_decisions'], async (kinds) => {
+    if (kinds.includes('standing_decisions')) await showWaitingDecisions();
     if (kinds.includes('kanban') || kinds.includes('projects')) {
       state.cards.clear();
       state.projects.filter((project) => state.expanded.has(project.id)).forEach(loadCards);
