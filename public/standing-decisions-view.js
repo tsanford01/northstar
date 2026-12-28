@@ -7,13 +7,14 @@ const NO_TOPIC = 'No topic';
 const ANSWER_LABELS = { ...STATE_LABELS, holds: 'Confirmed', replaced: 'Confirmed' };
 // The reader's own day: the one they remember saying it on.
 const day = (at) => new Date(at).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' });
+const dayAndTime = (at) => `${day(at)}, ${new Date(at).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })}`;
 const inQuotes = (text) => `“${text}”`;
 
 // "Confirmed by sam, Jan 5, 2030", or for an answer an agent passed on from chat, its exact words.
 export function answerText({ state, answer }) {
   if (!answer) return null;
   const { actor, at, answeredAt, quote, note } = answer;
-  if (quote) return `${ANSWER_LABELS[state]} in chat, ${day(answeredAt)}: ${inQuotes(quote)}${actor ? ` (recorded by ${actor})` : ''}`;
+  if (quote) return `${ANSWER_LABELS[state]} in chat, ${dayAndTime(answeredAt)}: ${inQuotes(quote)}${actor ? ` (recorded by ${actor})` : ''}`;
   return `${ANSWER_LABELS[state]}${actor ? ` by ${actor}` : ''}, ${day(at)}${note ? `: ${inQuotes(note)}` : ''}`;
 }
 

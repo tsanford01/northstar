@@ -4,7 +4,7 @@
 //   1. The words, the question, who said it, when, and the source never change after saving.
 //   2. The agent's part (reading, topic, replaces) changes only while it waits or came back as not quite.
 //   3. A signed-in person answers with a click. An API token only records an answer given in chat, with
-//      the person's exact words and the time they gave it.
+//      the person's exact words and a time later than the last change to the decision.
 //   4. Every change is logged in standing_decision_changes: who, when, from what to what.
 import { transaction } from './database.mjs';
 import { ANSWERS, DECISION_STATES, matchesWords, STATE_LABELS } from './public/shared/standing-decisions.js';
@@ -151,9 +151,10 @@ export function createStandingDecisionService(db) {
             : `Already answered: ${STATE_LABELS[item.state]}${item.answer?.actor ? `, by ${item.answer.actor}` : ''}. Nothing changed.`);
         }
         checkVersion(item, version);
-        // An answer comes after the words, and after the last answer or undo, so an old "yes" cannot be used again.
-        const last = item.history.findLast((change) => ['answered', 'undone'].includes(change.kind));
-        if (!person && said.answeredAt <= (last?.answeredAt ?? last?.at ?? item.saidAt)) fail(409, `answeredAt must be later than ${last ? 'the last answer' : 'the words it answers'}.`);
+        // A quoted answer was given to what is stored now, so it is later than the last change, whatever that was.
+        const last = item.history.at(-1);
+        const changedAt = last.answeredAt ?? last.at;
+        if (!person && said.answeredAt <= changedAt) fail(409, `answeredAt must be later than the last change to decision #${id} (${last.kind}, ${changedAt}). Save first, then ask.`);
         setState(item.id, answer);
         log(item.id, 'answered', { from: item.state, to: answer, ...said }, actor);
         const older = answer === 'holds' && item.replaces ? find(item.replaces) : null;

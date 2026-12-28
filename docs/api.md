@@ -399,7 +399,8 @@ The server keeps four rules, whoever calls:
 1. The words, the question, who said it, when, and the source never change after saving (`409`).
 2. The reading, topic and `replaces` change only while the decision waits or is `not_quite` (`409`).
 3. A person answers with a click. A token without `quote` and `answeredAt` is refused (`403`), and so
-   is an `answeredAt` that is not later than the words and the last answer (`409`).
+   is an `answeredAt` that is not later than the last change to the decision (`409`): save first, then
+   ask.
 4. Every change is kept in `history` and the activity feed.
 
 Send the `version` you read: if the decision, or the one it replaces, changed since, the answer is

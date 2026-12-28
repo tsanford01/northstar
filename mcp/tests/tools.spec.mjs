@@ -155,7 +155,8 @@ test('the standing decision tools propose, list and record an answer given in ch
   assert.match((await call('propose_standing_decision', { id, words: 'Deploys never wait.' })).text, /words never changes after saving/);
 
   assert.match((await call('answer_standing_decision', { id, answer: 'holds' })).text, /quote/, 'no answer without the exact words');
-  const answered = await call('answer_standing_decision', { id, answer: 'holds', quote: 'Yes, keep that.', answeredAt: '2026-01-05T11:00:00Z' });
+  assert.match((await call('answer_standing_decision', { id, answer: 'holds', quote: 'Yes, keep that.', answeredAt: '2026-01-05T11:00:00Z' })).text, /Save first, then ask/, 'an answer from before it was saved');
+  const answered = await call('answer_standing_decision', { id, answer: 'holds', quote: 'Yes, keep that.', answeredAt: new Date(Date.now() + 1000).toISOString() });
   assert.equal(answered.value.decision.state, 'holds', answered.text);
   const held = (await call('list_standing_decisions', { state: 'holds', words: 'weekends deploys' })).value.decisions;
   assert.deepEqual(held.map((item) => [item.id, item.words, item.answer.quote, item.answer.actor]), [[id, said.words, 'Yes, keep that.', 'Notes agent']]);

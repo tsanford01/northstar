@@ -129,7 +129,8 @@ A standing decision is what a person decided, in their exact words. A card's own
 2. When a person decides something, call `propose_standing_decision` with their exact `words`, never
    your summary; your understanding goes in `reading`. Name the one it `replaces`, if any.
 3. They answer on the Decisions page. If they answer in chat, call `answer_standing_decision` with
-   their exact answer. Without it the call is refused.
+   their exact answer. Save first, then ask: without the exact answer, or with one from before the
+   last change to the decision, the call is refused.
 4. For `not_quite`, read `answer.note` and send the `id` with a better `reading`. The words stay.
 
 ```json

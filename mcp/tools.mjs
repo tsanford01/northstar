@@ -332,7 +332,7 @@ export const tools = [
   {
     name: 'answer_standing_decision',
     write: true,
-    description: 'Record the answer a person gave you in chat to a standing decision. You cannot answer for them: quote is their exact answer and answeredAt when they gave it (ISO 8601 with time zone, after the decision was said); the page shows both. A waiting one takes holds, not_quite or thought; one that holds takes no_longer_holds.',
+    description: 'Record the answer a person gave you in chat to a standing decision. You cannot answer for them: quote is their exact answer and answeredAt when they gave it (ISO 8601 with time zone); the page shows both. Save first, then ask: an answer from before the last change to the decision is refused. A waiting one takes holds, not_quite or thought; one that holds takes no_longer_holds.',
     inputSchema: object({ id, answer: { type: 'string', enum: ['holds', 'not_quite', 'thought', 'no_longer_holds'] }, quote: text(2000, 1), answeredAt: text(64, 1) }, ['id', 'answer', 'quote', 'answeredAt']),
     run: (api, { id: decisionId, ...body }) => api.request('PUT', `/api/standing-decisions/${decisionId}/answer`, { body }),
   },

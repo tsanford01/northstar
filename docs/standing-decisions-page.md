@@ -31,7 +31,8 @@ the page says who did. A read-only user sees everything and no buttons.
 2. The agent's reading, the topic and the link to an older decision change only while the decision
    waits or came back as not quite.
 3. A person answers with a click. An API token can only pass on an answer given in chat, with the
-   exact words and the time, and the page shows both.
+   exact words and the time, and the page shows both. The answer must be later than the last change
+   to the decision, so an old yes never confirms a line the person has not seen.
 4. Every change is kept: who, when, from what to what.
 
 The server cannot know whether a quoted answer was really given. It keeps the quote, the time and the

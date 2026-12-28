@@ -18,6 +18,7 @@ const FRIDAYS = { ...WEEKENDS, words: 'Friday afternoon counts too.', question: 
 const click = { actor: 'sam', person: true };
 const agent = { actor: 'notes agent' };
 const chat = (answer, quote, answeredAt) => ({ answer, quote, answeredAt });
+const fromNow = (seconds) => new Date(Date.now() + seconds * 1000).toISOString();
 
 async function withDb(callback) {
   const dir = await mkdtemp(join(tmpdir(), 'northstar-standing-decisions-'));
@@ -127,20 +128,42 @@ test('rule 2: the reading, topic and replaces change only while it waits or came
   decisions.answer(id, { answer: 'no_longer_holds' }, click); refused();
 }));
 
-test('rule 3: a token answers only with the exact words and the time of an answer that came after', () => withDb(({ decisions }) => {
+test('rule 3: a token answers only with the exact words and the time of an answer', () => withDb(({ decisions }) => {
   const { id } = decisions.propose(WEEKENDS, agent).decision;
-  for (const input of [{ answer: 'holds' }, { answer: 'holds', quote: 'Yes.' }, { answer: 'holds', answeredAt: '2026-01-05T13:00:00Z' }, chat('holds', '', '2026-01-05T13:00:00Z'), null]) {
+  for (const input of [{ answer: 'holds' }, { answer: 'holds', quote: 'Yes.' }, { answer: 'holds', answeredAt: fromNow(1) }, chat('holds', '', fromNow(1)), null]) {
     assert.throws(() => decisions.answer(id, input, agent), { status: 403, message: /cannot answer for a person/ });
   }
-  assert.throws(() => decisions.answer(id, chat('holds', 'Yes.', WEEKENDS.saidAt), agent), { status: 409, message: /later than the words/ });
   assert.throws(() => decisions.answer(id, chat('holds', 'Yes.', '2999-01-01T00:00:00Z'), agent), { status: 400, message: /in the future/ });
   assert.throws(() => decisions.answer(id, chat('holds', 'Yes.', '2026-01-05T13:00:00'), agent), { status: 400, message: /time zone/ });
-  assert.throws(() => decisions.answer(id, { ...chat('holds', 'Yes.', '2026-01-05T13:00:00Z'), note: 'x' }, agent), { status: 400 });
+  assert.throws(() => decisions.answer(id, { ...chat('holds', 'Yes.', fromNow(1)), note: 'x' }, agent), { status: 400 });
   assert.equal(decisions.get(id).state, 'waiting');
-  const { answer } = decisions.answer(id, chat('holds', 'Yes, keep that.', '2026-01-05T13:00:00Z'), agent).decision;
-  assert.deepEqual([answer.quote, answer.answeredAt, answer.actor], ['Yes, keep that.', '2026-01-05T13:00:00.000Z', 'notes agent']);
-  assert.throws(() => decisions.answer(id, chat('no_longer_holds', 'Yes, keep that.', '2026-01-05T13:00:00Z'), agent), { status: 409, message: /later than the last answer/ }, 'an old answer cannot be used twice');
-  assert.throws(() => decisions.answer(id, chat('no_longer_holds', 'x', '2026-01-05T14:00:00Z'), click), { status: 400 }, 'a click carries no quote');
+  const yes = chat('holds', 'Yes, keep that.', fromNow(1));
+  const { answer } = decisions.answer(id, yes, agent).decision;
+  assert.deepEqual([answer.quote, answer.answeredAt, answer.actor], [yes.quote, yes.answeredAt, 'notes agent']);
+  assert.throws(() => decisions.answer(id, chat('no_longer_holds', 'x', fromNow(2)), click), { status: 400 }, 'a click carries no quote');
+}));
+
+test('rule 3: an answer given in chat counts only for what was stored when it was given', () => withDb(({ db, decisions }) => {
+  // Everything stored so far happened an hour ago; the person said yes half an hour ago.
+  const anHourPasses = () => db.exec("UPDATE standing_decision_changes SET changed_at = datetime('now', '-1 hour')");
+  const yes = chat('holds', 'Yes.', fromNow(-1800));
+  const refused = (id, answer, kind) => assert.throws(() => decisions.answer(id, answer, agent), { status: 409, message: new RegExp(`later than the last change to decision #${id} \\(${kind}, .*Save first, then ask`) });
+  const unchanged = decisions.propose(WEEKENDS, agent).decision.id;
+  const changed = decisions.propose(FRIDAYS, agent).decision.id;
+  anHourPasses();
+  assert.equal(decisions.answer(unchanged, yes, agent).decision.state, 'holds', 'the yes came after the line it answers');
+
+  decisions.propose({ id: changed, reading: 'No deploys on Fridays at all' }, agent);
+  refused(changed, yes, 'updated');
+  const late = decisions.propose({ ...WEEKENDS, words: 'Saved after the yes.' }, agent).decision.id;
+  refused(late, yes, 'proposed');
+  assert.deepEqual([decisions.get(changed).state, decisions.get(late).state], ['waiting', 'waiting']);
+
+  const again = chat('holds', 'Yes, that too.', fromNow(1));
+  assert.equal(decisions.answer(changed, again, agent).decision.state, 'holds', 'a new yes works');
+  refused(changed, { ...again, answer: 'no_longer_holds' }, 'answered');
+  decisions.undo(changed, {}, click);
+  refused(changed, yes, 'undone');
 }));
 
 test('rule 4: every change is kept with who, when, and from what to what, and reaches the activity feed', () => withDb(({ db, decisions }) => {
@@ -272,7 +295,7 @@ test('PostgreSQL stores decisions, their links and their history', { skip: !proc
     const words = (text) => `${text} ${Date.now()}`;
     const older = decisions.propose({ ...WEEKENDS, words: words('Not on a weekend.') }, agent).decision;
     assert.equal(decisions.propose({ ...WEEKENDS, words: older.words }, agent).changed, false);
-    decisions.answer(older.id, chat('holds', 'Yes.', '2026-01-05T13:00:00Z'), agent);
+    decisions.answer(older.id, chat('holds', 'Yes.', fromNow(1)), agent);
     const newer = decisions.propose({ ...FRIDAYS, words: words('Friday too.'), replaces: older.id }, agent).decision;
     decisions.answer(newer.id, { answer: 'holds', version: newer.version }, click);
     assert.deepEqual([decisions.get(older.id).state, decisions.get(older.id).replacedBy], ['replaced', newer.id]);
@@ -328,9 +351,9 @@ test('a waiting card shows the reading, the exact words, the question and the ol
   const waiting = waitingCard(doc, decisions.get(older), context());
   assert.equal(textOf(waiting), `No deploys on weekendsReleases${WEEKENDS.words}Answering Shall I deploy on Saturday?sam, Jan 5, 2026HoldsNot quiteJust a thought`);
 
-  decisions.answer(older, chat('holds', 'Yes, keep that.', '2026-01-06T12:00:00Z'), agent);
+  decisions.answer(older, chat('holds', 'Yes, keep that.', fromNow(1)), agent);
   const row = answeredRow(doc, decisions.get(older), context());
-  assert.match(textOf(row), /Confirmed in chat, Jan 6, 2026: “Yes, keep that\.” \(recorded by notes agent\)/);
+  assert.match(textOf(row), /Confirmed in chat, \w+ \d+, \d{4}, \d+:\d\d\s[AP]M: “Yes, keep that\.” \(recorded by notes agent\)/);
   assert.deepEqual(buttons(row), ['No longer holds']);
 
   const newer = decisions.propose({ ...FRIDAYS, replaces: older }, agent).decision.id;
