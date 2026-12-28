@@ -46,7 +46,8 @@ COPY package.json \
     views-service.mjs \
     progress-service.mjs \
     sequence-service.mjs \
-    constraint-service.mjs ./
+    constraint-service.mjs \
+    standing-decision-service.mjs ./
 COPY public ./public
 COPY docs/*.md ./docs/
 COPY mcp/README.md ./mcp/README.md

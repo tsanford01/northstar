@@ -15,6 +15,8 @@ const PROGRESS_COLLECTIONS = Object.freeze({
   pageSettings: { table: 'page_settings', limit: 1_000 },
   constraints: { table: 'toc_constraints', limit: 10_000 },
   constraintChanges: { table: 'toc_constraint_changes', limit: 1_000_000 },
+  standingDecisions: { table: 'standing_decisions', limit: 100_000 },
+  standingDecisionChanges: { table: 'standing_decision_changes', limit: 1_000_000 },
 });
 const COLLECTION_LIMITS = Object.freeze({
   projects: 10_000,
@@ -95,6 +97,8 @@ function prepareRestoreStatements(db) {
     pageSettings: db.prepare('INSERT INTO page_settings (key, value) VALUES (?, ?)'),
     constraints: db.prepare('INSERT INTO toc_constraints (id, name, rank, stage, measure, metric_key, evidence, owner, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
     constraintChanges: db.prepare('INSERT INTO toc_constraint_changes (id, constraint_id, kind, detail, actor, changed_at) VALUES (?, ?, ?, ?, ?, ?)'),
+    standingDecisions: db.prepare('INSERT INTO standing_decisions (id, state, words, question, said_by, said_at, source_session, source_message, reading, topic, replaces_id, replaced_by_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    standingDecisionChanges: db.prepare('INSERT INTO standing_decision_changes (id, decision_id, kind, detail, actor, changed_at) VALUES (?, ?, ?, ?, ?, ?)'),
   };
 }
 
@@ -152,6 +156,8 @@ function insertBackupRows(db, backup) {
   for (const row of backup.progressChanges ?? []) insert.progressChanges.run(row.id, row.kind, row.subject ?? '', row.detail ?? '{}', row.actor ?? '', row.changed_at ?? now);
   for (const row of backup.sequenceRuns ?? []) insert.sequenceRuns.run(row.id, row.at ?? now, row.skill_version ?? '', row.scores ?? '{}', row.items ?? '[]');
   for (const row of backup.pageSettings ?? []) insert.pageSettings.run(row.key, row.value ?? '');
+  for (const row of backup.standingDecisions ?? []) insert.standingDecisions.run(row.id, row.state, row.words, row.question, row.said_by, row.said_at, row.source_session, row.source_message, row.reading, row.topic, row.replaces_id, row.replaced_by_id);
+  for (const row of backup.standingDecisionChanges ?? []) insert.standingDecisionChanges.run(row.id, row.decision_id, row.kind, row.detail, row.actor, row.changed_at);
   // The needs-you column survives only when its team and column came back with the restore.
   const needs = backup.progressSettings;
   if (needs && db.prepare('SELECT 1 FROM kanban_columns WHERE id = ? AND team_id = ?').get(needs.needs_column_id, needs.needs_team_id)) {
@@ -210,6 +216,8 @@ export function createBackupService(db) {
         pageSettings: db.prepare('SELECT * FROM page_settings ORDER BY key').all(),
         constraints: db.prepare('SELECT * FROM toc_constraints ORDER BY id').all(),
         constraintChanges: db.prepare('SELECT * FROM toc_constraint_changes ORDER BY id').all(),
+        standingDecisions: db.prepare('SELECT * FROM standing_decisions ORDER BY id').all(),
+        standingDecisionChanges: db.prepare('SELECT * FROM standing_decision_changes ORDER BY id').all(),
         progressSettings: db.prepare('SELECT needs_team_id, needs_column_id FROM progress_settings WHERE id = 1').get() ?? null,
       };
     },
