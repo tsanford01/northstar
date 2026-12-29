@@ -35,7 +35,7 @@ function lookupParams(url, names) {
   return Object.fromEntries(names.filter((name) => url.searchParams.has(name)).map((name) => [name, url.searchParams.get(name)]));
 }
 
-export function createApi(db, { apiToken = process.env.API_TOKEN, tokenFailuresPerMinute = process.env.TOKEN_AUTH_FAILURES_PER_MINUTE } = {}) {
+export function createApi(db, { apiToken = process.env.API_TOKEN, tokenFailuresPerMinute = process.env.TOKEN_AUTH_FAILURES_PER_MINUTE, lastBackupAt = () => undefined } = {}) {
   const tokenFailures = createFailureLimiter({ limit: positiveInteger(tokenFailuresPerMinute, 10) });
   const loginFailures = createFailureLimiter({ limit: positiveInteger(process.env.LOGIN_FAILURES_PER_MINUTE, 5) });
   const loginAddressFailures = createFailureLimiter({ limit: positiveInteger(process.env.LOGIN_IP_FAILURES_PER_MINUTE, 20) });
@@ -279,7 +279,7 @@ export function createApi(db, { apiToken = process.env.API_TOKEN, tokenFailuresP
       if (url.pathname === '/api/version') {
         if (req.method !== 'GET') return json(res, 405, { error: 'Method not allowed.' }), true;
         res.setHeader('cache-control', 'no-store');
-        return json(res, 200, { version: events.version(user.role === 'admin') }), true;
+        return json(res, 200, { version: events.version(user.role === 'admin'), lastBackupAt: lastBackupAt() }), true;
       }
       if (url.pathname === '/api/activity') {
         if (req.method !== 'GET') return json(res, 405, { error: 'Method not allowed.' }), true;
