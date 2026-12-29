@@ -273,6 +273,13 @@ const HOUR = 3_600_000;
 const COPIES_KEPT = 14;
 const COPY_NAME = /^northstar-(\d{4}-\d{2}-\d{2}T\d{2})-(\d{2})-(\d{2})Z\.db$/;
 
+// The time in a copy's name, or NaN when the name is another file's or holds a date that does not exist.
+function copyTime(name) {
+  const stamp = COPY_NAME.test(name) ? name.replace(COPY_NAME, '$1:$2:$3.000Z') : '';
+  const time = Date.parse(stamp);
+  return time >= 0 && new Date(time).toISOString() === stamp ? time : NaN;
+}
+
 // A copy is good when SQLite finds no damage and the board's tables are there (an empty file has no damage either).
 function checkCopy(file) {
   const copy = new DatabaseSync(file, { readOnly: true });
@@ -294,11 +301,12 @@ function flushToDisk(file) {
 // copy, and a failed one never touches those. The folder must exist: creating it would hide a wrong path
 // or a disk that is not there.
 export function createDailyBackup(db, folder, { now = Date.now, log = console } = {}) {
-  const copies = () => readdirSync(folder).filter((name) => COPY_NAME.test(name)).sort();
+  // A name from the future (the clock was wrong once) would stop the copies until that day: it does not count.
+  const copies = () => readdirSync(folder).filter((name) => copyTime(name) <= now()).sort();
 
   // When the newest good copy was made, or null when there is none or the folder cannot be read.
   function lastBackupAt() {
-    try { return copies().at(-1)?.replace(COPY_NAME, '$1:$2:$3.000Z') ?? null; } catch { return null; }
+    try { return new Date(copyTime(copies().at(-1) ?? '')).toISOString(); } catch { return null; }
   }
 
   function run() {

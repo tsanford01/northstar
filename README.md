@@ -139,8 +139,8 @@ files outside your clone.
 
 Set `BACKUP_DIR` to an existing folder, and Northstar copies its whole SQLite database there once a day,
 checks that the copy can be read, and keeps the newest 14. It is off by default. Give each board its own
-folder, best on another disk. With Docker, mount one in a `compose.override.yaml`; user 1000 must be able
-to write to it:
+folder on a local disk, best another one than the board's. With Docker, mount one in a
+`compose.override.yaml`; user 1000 must be able to write to it:
 
 ```yaml
 services:
@@ -153,7 +153,8 @@ services:
 
 If the last copy is more than a day old when the app starts, it makes one right away. A failed copy is
 logged and tried again an hour later; it never stops the app or touches the good ones. `GET /api/version`
-says when the last good one was made (`lastBackupAt`): older than 26 hours means one is missing.
+says when the last good one was made (`lastBackupAt`): older than 26 hours means one is missing. A file
+named with a time still to come, or a date that does not exist, does not count and is left where it is.
 
 Unlike the JSON backup, a copy holds everything, accounts and token hashes included, so keep the folder
 private. To restore one, stop Northstar, delete `northstar.db-wal` and `northstar.db-shm` in its data

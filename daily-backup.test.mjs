@@ -50,6 +50,27 @@ test('one copy a day, the newest 14 are kept, and other files are left alone', (
   assert.equal(await readFile(join(folder, 'northstar-notes.db'), 'utf8'), 'mine');
 }));
 
+test('a name from the future or without a real date is no copy, and stays where it is', () => withFolder(async ({ folder, clock, errors, backup, files }) => {
+  const daily = backup();
+  const everyHour = (days) => { for (let hour = 1; hour <= days * 24; hour += 1) { clock.now += 3_600_000; daily.start(); } };
+  const strays = ['northstar-2025-02-30T12-00-00Z.db', 'northstar-2026-13-01T12-00-00Z.db', 'northstar-2027-01-05T12-00-00Z.db'];
+  daily.start();
+
+  // The clock is a year ahead for one look, then right again.
+  clock.now = Date.parse('2027-01-05T12:00:00Z');
+  daily.start();
+  clock.now = NOON;
+  assert.deepEqual([await files(), daily.lastBackupAt()], [[FIRST, strays[2]], '2026-01-05T12:00:00.000Z']);
+  everyHour(2);
+  assert.deepEqual([await files(), daily.lastBackupAt()], [[FIRST, 'northstar-2026-01-06T12-00-00Z.db', 'northstar-2026-01-07T12-00-00Z.db', strays[2]], '2026-01-07T12:00:00.000Z']);
+
+  for (const name of strays.slice(0, 2)) await writeFile(join(folder, name), 'not ours');
+  everyHour(18);
+  const kept = (await files()).filter((name) => !strays.includes(name));
+  assert.deepEqual([errors, kept.length, kept[0], kept.at(-1), daily.lastBackupAt()], [[], 14, 'northstar-2026-01-12T12-00-00Z.db', 'northstar-2026-01-25T12-00-00Z.db', '2026-01-25T12:00:00.000Z']);
+  assert.deepEqual((await files()).filter((name) => strays.includes(name)), strays);
+}));
+
 test('it keeps looking every hour without a restart', (t) => withFolder(async ({ clock, backup, files }) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   backup().start();
