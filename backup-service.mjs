@@ -1,3 +1,6 @@
+import { closeSync, fsyncSync, openSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { backfillKanbanHistory, transaction } from './database.mjs';
 import { FOCUS_MIN_SCORE } from './public/shared/project-rules.js';
 
@@ -263,5 +266,65 @@ export function createBackupService(db) {
         votes: backup.planningVotes.length,
       };
     },
+  };
+}
+
+const HOUR = 3_600_000;
+const COPIES_KEPT = 14;
+const COPY_NAME = /^northstar-(\d{4}-\d{2}-\d{2}T\d{2})-(\d{2})-(\d{2})Z\.db$/;
+
+// A copy is good when SQLite finds no damage and the board's tables are there (an empty file has no damage either).
+function checkCopy(file) {
+  const copy = new DatabaseSync(file, { readOnly: true });
+  try {
+    const { integrity_check: result } = copy.prepare('PRAGMA integrity_check').get();
+    if (result !== 'ok') throw new Error(`the copy is damaged: ${result}`);
+    copy.prepare('SELECT COUNT(*) FROM projects').get();
+  } finally { copy.close(); }
+}
+
+// SQLite does not force this kind of copy to disk itself; without it a power cut could leave a broken file.
+function flushToDisk(file) {
+  const handle = openSync(file, 'r+');
+  try { fsyncSync(handle); } finally { closeSync(handle); }
+}
+
+// Copies the whole SQLite database into `folder` once a day and keeps the newest copies. The folder is
+// the only record: a file gets its final name after it passed the check, so every name in it is a good
+// copy, and a failed one never touches those. The folder must exist: creating it would hide a wrong path
+// or a disk that is not there.
+export function createDailyBackup(db, folder, { now = Date.now, log = console } = {}) {
+  const copies = () => readdirSync(folder).filter((name) => COPY_NAME.test(name)).sort();
+
+  // When the newest good copy was made, or null when there is none or the folder cannot be read.
+  function lastBackupAt() {
+    try { return copies().at(-1)?.replace(COPY_NAME, '$1:$2:$3.000Z') ?? null; } catch { return null; }
+  }
+
+  function run() {
+    const unchecked = join(folder, 'northstar.unchecked');
+    try {
+      const startedAt = now();
+      const last = lastBackupAt();
+      if (last && startedAt - Date.parse(last) < 24 * HOUR) return;
+      rmSync(unchecked, { force: true });
+      writeFileSync(unchecked, '', { mode: 0o600 }); // it holds accounts and token hashes
+      db.prepare('VACUUM INTO ?').run(unchecked);
+      flushToDisk(unchecked);
+      checkCopy(unchecked);
+      const name = `northstar-${new Date(startedAt).toISOString().slice(0, 19).replaceAll(':', '-')}Z.db`;
+      renameSync(unchecked, join(folder, name));
+      log.log(`Daily backup written: ${name}`);
+      for (const old of copies().slice(0, -COPIES_KEPT)) rmSync(join(folder, old));
+    } catch (error) {
+      log.error(`Daily backup failed, trying again in an hour: ${error.message}`);
+      try { rmSync(unchecked, { force: true }); } catch { /* the next run removes it */ }
+    }
+  }
+
+  return {
+    lastBackupAt,
+    // Looks now and then every hour, so a day missed while the computer slept is made up for.
+    start() { run(); setInterval(run, HOUR).unref(); },
   };
 }

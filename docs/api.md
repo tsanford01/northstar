@@ -273,7 +273,7 @@ curl -X PUT http://localhost:3000/api/kanban/cards/7 \
 | --- | --- | --- | --- |
 | `GET` | `/api/activity` | token endpoint | Recent project, planning, card, progress, constraint and standing decision events, newest first. `?since=<ISO time>`, `?limit=` (1–500). |
 | `GET` | `/api/events` | token endpoint | Server-sent event stream. Each committed write sends `{ "version", "kinds" }` (`projects`, `kanban`, `teams`, `sequence`, `constraints`, `standing_decisions`) with an `id` for `Last-Event-ID`; a heartbeat every 25 seconds. |
-| `GET` | `/api/version` | token endpoint | `{ "version" }`, the polling fallback when the stream is unavailable. |
+| `GET` | `/api/version` | token endpoint | `{ "version", "lastBackupAt"? }`. `version` is the polling fallback when the stream is unavailable. `lastBackupAt` is when the newest good daily backup was made, or null when there is none; it is left out when daily backups are off. Older than 26 hours means one is missing. |
 
 Event types: `project.created`, `project.moved`, `project.status`, `project.archived`,
 `project.restored`, `project.team`, `project.capacity`, `planning.decided`, `card.created`,

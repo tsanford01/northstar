@@ -135,6 +135,32 @@ A backup covers the portfolio, boards, history and progress data. Accounts, sign
 and SSO settings are not in it and must be set up again after a restore on a new install. Keep backup
 files outside your clone.
 
+#### A daily copy of the database
+
+Set `BACKUP_DIR` to an existing folder, and Northstar copies its whole SQLite database there once a day,
+checks that the copy can be read, and keeps the newest 14. It is off by default. Give each board its own
+folder, best on another disk. With Docker, mount one in a `compose.override.yaml`; user 1000 must be able
+to write to it:
+
+```yaml
+services:
+  northstar:
+    environment:
+      BACKUP_DIR: /backups
+    volumes:
+      - /path/to/backups:/backups
+```
+
+If the last copy is more than a day old when the app starts, it makes one right away. A failed copy is
+logged and tried again an hour later; it never stops the app or touches the good ones. `GET /api/version`
+says when the last good one was made (`lastBackupAt`): older than 26 hours means one is missing.
+
+Unlike the JSON backup, a copy holds everything, accounts and token hashes included, so keep the folder
+private. To restore one, stop Northstar, delete `northstar.db-wal` and `northstar.db-shm` in its data
+folder, put the copy there as `northstar.db`, and start it again.
+
+For PostgreSQL, use its own tools, such as `pg_dump`; `BACKUP_DIR` applies only to SQLite.
+
 ### Keep your fork current
 
 On GitHub, open your fork and choose **Sync fork → Update branch**, or run `gh repo sync <you>/northstar`.
